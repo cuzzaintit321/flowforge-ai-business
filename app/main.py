@@ -81,27 +81,27 @@ def health(): return {'status':'ok','ai_mode':MODE}
 def home(request:Request):
     return templates.TemplateResponse('index.html',{'request':request,'name':NAME})
 
-@app.get('/studio',response_class=HTMLResponse)
+@app.get('/studio',response_class=HTMLResponse, dependencies=[Depends(require_admin)])
 def studio(request:Request):
     with connect() as db:
         workflows=[dict(x) for x in db.execute('SELECT * FROM workflows ORDER BY id')]
         runs=[dict(x) for x in db.execute('SELECT runs.*,workflows.name AS workflow_name FROM runs JOIN workflows ON workflows.id=runs.workflow_id ORDER BY runs.id DESC LIMIT 100')]
     return templates.TemplateResponse('studio.html',{'request':request,'name':NAME,'workflows':workflows,'runs':runs,'mode':MODE})
 
-@app.post('/workflows')
+@app.post('/workflows', dependencies=[Depends(require_admin)])
 def create_workflow(name:str=Form(...,max_length=80),kind:str=Form(...),instructions:str=Form(...,max_length=400)):
     if kind not in ('lead','support','brief'): raise HTTPException(400,'Invalid workflow type')
     with connect() as db: db.execute('INSERT INTO workflows(name,kind,instructions,created_at) VALUES(?,?,?,?)',(name.strip(),kind,instructions.strip(),datetime.now(timezone.utc).isoformat()))
     return RedirectResponse('/studio',303)
 
-@app.post('/workflows/{workflow_id}/toggle')
+@app.post('/workflows/{workflow_id}/toggle', dependencies=[Depends(require_admin)])
 def toggle(workflow_id:int):
     with connect() as db:
         cur=db.execute('UPDATE workflows SET enabled=1-enabled WHERE id=?',(workflow_id,))
         if not cur.rowcount: raise HTTPException(404,'Workflow not found')
     return RedirectResponse('/studio',303)
 
-@app.post('/run')
+@app.post('/run', dependencies=[Depends(require_admin)])
 async def run(workflow_id:int=Form(...),customer_name:str=Form(...,max_length=80),customer_email:str=Form(...,max_length=150),incoming:str=Form(...,max_length=4000)):
     from email.utils import parseaddr
     if '@' not in parseaddr(customer_email)[1] or len(incoming.strip())<4: raise HTTPException(400,'Invalid input')
