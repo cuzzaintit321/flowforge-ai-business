@@ -39,12 +39,25 @@ def initialize():
 def require_admin(req:Request):
     if not SECRET or SECRET=='CHANGE_ME_BEFORE_STARTING':
         raise HTTPException(503,'Configure ADMIN_PASSWORD in .env')
+    if req.method not in ("GET", "HEAD"):
+        from urllib.parse import urlsplit
+        origin = req.headers.get("origin")
+        if req.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+            raise HTTPException(403, "Use the studio on this site")
+        if origin is not None:
+            try:
+                source = urlsplit(origin)
+                allowed = source.scheme in ("http","https") and source.netloc.lower() == req.headers.get("host","").lower()
+            except ValueError:
+                allowed = False
+            if not allowed:
+                raise HTTPException(403, "Invalid origin")
     supplied=req.headers.get('authorization','')
     import base64
     if supplied.startswith('Basic '):
         try:
             username,password=base64.b64decode(supplied[6:]).decode().split(':',1)
-            if hmac.compare_digest(username,'admin') and hmac.compare_digest(password,SECRET): return True
+            if hmac.compare_digest(username,'admin') and hmac.compare_digest(password.encode(),SECRET.encode()): return True
         except Exception: pass
     raise HTTPException(401,'Admin login required',headers={'WWW-Authenticate':'Basic realm="FlowForge admin"'})
 
@@ -79,14 +92,14 @@ def health(): return {'status':'ok','ai_mode':MODE}
 
 @app.get('/',response_class=HTMLResponse)
 def home(request:Request):
-    return templates.TemplateResponse('index.html',{'request':request,'name':NAME})
+    return templates.TemplateResponse(request=request,name='index.html',context={'name':NAME})
 
 @app.get('/studio',response_class=HTMLResponse, dependencies=[Depends(require_admin)])
 def studio(request:Request):
     with connect() as db:
         workflows=[dict(x) for x in db.execute('SELECT * FROM workflows ORDER BY id')]
         runs=[dict(x) for x in db.execute('SELECT runs.*,workflows.name AS workflow_name FROM runs JOIN workflows ON workflows.id=runs.workflow_id ORDER BY runs.id DESC LIMIT 100')]
-    return templates.TemplateResponse('studio.html',{'request':request,'name':NAME,'workflows':workflows,'runs':runs,'mode':MODE})
+    return templates.TemplateResponse(request=request,name='studio.html',context={'name':NAME,'workflows':workflows,'runs':runs,'mode':MODE})
 
 @app.post('/workflows', dependencies=[Depends(require_admin)])
 def create_workflow(name:str=Form(...,max_length=80),kind:str=Form(...),instructions:str=Form(...,max_length=400)):
