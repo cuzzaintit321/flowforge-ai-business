@@ -1,28 +1,31 @@
-.env
-.env.*
-!.env.example
-*.db
-*.db-*
-__pycache__/
-.pytest_cache/
-*.pyc
-.venv/
-backup*/
-
-# Private configuration
+# Environment and secrets
 .env
 .env.*
 !.env.example
 
 # Databases
 *.db
+*.db-*
 *.sqlite
 *.sqlite3
 
-# Python
+# Python caches and artifacts
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Local backups
+# Virtual environments
+.venv/
+venv/
+
+# Local backups and editor artifacts
+backup*/
 *.backup
 *.bak
+*.before-*
+*.orig
+.DS_Store
