@@ -2,7 +2,20 @@
 
 # FlowForge AI — Business Automation Studio
 
+[![Automated checks](https://github.com/cuzzaintit321/flowforge-ai-business/actions/workflows/tests.yml/badge.svg)](https://github.com/cuzzaintit321/flowforge-ai-business/actions/workflows/tests.yml)
+
 A GitHub-ready AI automation business prototype featuring a professional public marketing website and a private, functional workflow studio. Built with **FastAPI, Jinja2, SQLite, and Docker**.
+
+## Engineering overview
+
+A prototype workflow orchestration application with a private configuration and execution-history store. Deterministic demonstrations and optional model-generated drafts share the same operator-review boundary; generating content does not itself deliver it or invoke customer systems.
+
+**Source map**
+
+- [`app`](app) — FastAPI application and studio.
+- [`docs`](docs) — Project documentation.
+- [`docker-compose.yml`](docker-compose.yml) — Local deployment.
+- [`tests`](tests) — Regression coverage.
 
 ## What works
 
