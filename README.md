@@ -2,64 +2,107 @@
 
 # FlowForge AI — Business Automation Studio
 
-A GitHub-ready AI automation business prototype featuring a professional public marketing website and a private, functional workflow studio. Built with **FastAPI, Jinja2, SQLite, and Docker**.
+[![CI Verification](https://github.com/cuzzaintit321/flowforge-ai-business/actions/workflows/tests.yml/badge.svg)](https://github.com/cuzzaintit321/flowforge-ai-business/actions/workflows/tests.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-122a28)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.168-496f3c)
+![Docker](https://img.shields.io/badge/Docker-Hardened-122a28)
 
-## What works
+A production-hardened AI automation business platform featuring a responsive public marketing website and a private, human-reviewed workflow automation studio. Built with **FastAPI, Jinja2, SQLite, and Docker**.
 
-- Public, responsive company website at `/`
-- Password-protected automation studio at `/studio` (HTTP Basic Auth)
-- Three starter workflows: **Lead Reply Assistant**, **Support Triage**, and **Meeting Brief Generator**
-- Create workflows; enable/disable them; run sample customer requests
-- Draft generation with a **no-key, deterministic demo mode**, plus optional OpenAI Responses API integration
-- Saved workflow configurations and execution history in a persistent SQLite Docker volume
-- Health check at `/health`; Docker Compose binds to **127.0.0.1:8130** so the admin interface is not publicly exposed
+## Features & Security Controls
 
-**Important:** The generated content is a **draft for human review**. The product does **not** send emails, take actions on customer systems, or autonomously execute integrations. Workflow `instructions` are stored as metadata for future customization; demo/OpenAI generation uses the selected workflow category, not these freeform notes.
+- **Public Marketing Site (`/`)**: Responsive landing page with accessible contrast, keyboard navigation, Open Graph metadata, and strict CSP (`script-src 'self'`, zero inline JavaScript).
+- **Private Automation Studio (`/studio`)**: Fail-closed HTTP Basic authentication (`ADMIN_PASSWORD` >= 12 chars), constant-time SHA-256 credential checks, and `Cache-Control: no-store`.
+- **Starter Workflows**: **Lead Reply Assistant** (`lead`), **Support Triage** (`support`), and **Meeting Brief Generator** (`brief`), plus custom workflow creation and pause/enable controls.
+- **Draft Generation Modes**: Deterministic, zero-key **demo mode** (`AI_MODE=demo`) and optional **OpenAI Responses API** mode (`AI_MODE=openai`) with strict timeouts and atomic failure handling.
+- **Defense-in-Depth**: CSRF origin/referer/`Sec-Fetch-Site` enforcement + HMAC-signed form tokens, sliding-window rate limiting on auth and mutations, parameterized SQLite queries (`WAL`, `foreign_keys = ON`), and non-root read-only Docker Compose runtime bound to `127.0.0.1:8130`.
 
-## Run on Ubuntu / yeet
+**Important:** Generated output is strictly a **draft for human review**. FlowForge AI does **not** send emails, perform outbound actions on customer systems, or execute third-party integrations autonomously. Workflow `instructions` are stored as metadata for human operators; draft generation uses the workflow category (`lead`, `support`, or `brief`).
+
+## Quick Start (Docker Compose)
 
 ```bash
 cp .env.example .env
-nano .env   # Set a strong unique ADMIN_PASSWORD
-# Start
+# Edit .env and set a unique ADMIN_PASSWORD (minimum 12 characters)
 docker compose up -d --build
 docker compose ps
 curl http://127.0.0.1:8130/health
 ```
 
-From a Fedora desktop, tunnel to the server:
+When connecting from a workstation to a remote host, use an SSH loopback tunnel instead of exposing port `8130` publicly:
 
 ```bash
-ssh -o ExitOnForwardFailure=yes -N -L 8130:127.0.0.1:8130 yeet
+ssh -o ExitOnForwardFailure=yes -N -L 8130:127.0.0.1:8130 <host>
 ```
 
-Open `http://localhost:8130` for the website or `http://localhost:8130/studio` for the admin studio. HTTP Basic Auth username: `admin`, password: your `.env` password.
+Open `http://localhost:8130` for the public website or `http://localhost:8130/studio` for the admin studio (`ADMIN_USERNAME`, default `admin`, and your `ADMIN_PASSWORD`).
 
-## Optional real AI generation
-
-Set `AI_MODE=openai` and supply `OPENAI_API_KEY` in `.env`, then `docker compose up -d --force-recreate`. Provider use is billable and sends the text supplied in the studio form to the API. Do not enter sensitive customer information without proper consent, agreements, and safeguards. `OPENAI_MODEL` is configurable; the default model may change or become unavailable. A paid API key is not required for demo mode.
-
-## GitHub publication
-
-Commit source code, templates, example configuration, and docs—but **never `.env`, tokens, or the database**. The default setup is a local prototype, not a production-ready multi-tenant SaaS product.
+## Local Development (Python Virtualenv)
 
 ```bash
-git init && git branch -M main
-git add . && git status --short
-git commit -m "Launch FlowForge AI automation studio"
-gh repo create flowforge-ai-business --private --source=. --remote=origin --push
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+export ADMIN_PASSWORD="local_dev_password_123"
+export DATABASE_PATH="./flowforge.db"
+export AI_MODE="demo"
+.venv/bin/uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BUSINESS_NAME` | `FlowForge AI` | Brand name rendered in HTML templates and titles |
+| `ADMIN_USERNAME` | `admin` | HTTP Basic Auth username for `/studio` |
+| `ADMIN_PASSWORD` | *(required)* | Admin credential (min 12 chars, non-`CHANGE_ME*`) |
+| `DATABASE_PATH` | `/data/flowforge.db` | SQLite database file path |
+| `AI_MODE` | `demo` | `demo` (local deterministic) or `openai` (Responses API) |
+| `OPENAI_API_KEY` | *(unset)* | Required only when `AI_MODE=openai` |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI model ID when `AI_MODE=openai` |
+| `RATE_LIMIT_AUTH_PER_MIN` | `20` | Max failed auth attempts per client IP per minute |
+| `RATE_LIMIT_RUN_PER_MIN` | `30` | Max studio mutations per client IP per minute |
+| `TRUST_PROXY_HEADERS` | `false` | Set `true` only behind a trusted reverse proxy |
+
+## Endpoints
+
+| Method & Path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /` | Public | Public marketing website |
+| `GET /health` | Public | JSON health & SQLite availability check (`200` / `503`) |
+| `GET /robots.txt` | Public | Crawler rules disallowing studio routes |
+| `GET /studio` | Admin | Automation studio UI (`?workflow=` pre-selection supported) |
+| `POST /workflows` | Admin + CSRF | Create a new workflow |
+| `POST /workflows/{id}/toggle` | Admin + CSRF | Enable or pause a workflow |
+| `POST /run` | Admin + CSRF | Generate a draft and record the run in SQLite |
+
+## Verification & Quality Checks
+
+```bash
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/bandit -r app -c pyproject.toml
+.venv/bin/pip-audit -r requirements.txt
+.venv/bin/python -m pytest -v tests
+docker compose -f docker-compose.yml config -q
+```
+
+## Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Security Policy](SECURITY.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+- [Business Plan](docs/BUSINESS_PLAN.md)
+- [Launch Checklist](docs/LAUNCH_CHECKLIST.md)
 
 ## Roadmap
 
-1. Stronger authentication (individual users, session controls, CSRF protection, rate limiting)
-2. Human approvals, editable generated drafts, and audit logs
-3. Workflow execution engine with safe integration sandbox
-4. Secure customer onboarding, consent and retention policies
-5. Billing integration with webhooks and subscription lifecycle
-6. Production HTTPS, monitoring, backups, and vulnerability review
-
-See `docs/BUSINESS_PLAN.md` and `docs/LAUNCH_CHECKLIST.md`.
+1. Multi-user accounts, session management, and role-based permissions
+2. Human approval workflows, editable draft revisions, and exportable audit logs
+3. Sandboxed integration adapters with explicit operator confirmation
+4. Customer onboarding, consent tracking, and data retention controls
+5. Subscription billing lifecycle and webhook verification
+6. Automated off-site SQLite backups and centralized observability
 
 ## Commercial Licensing
 
